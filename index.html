@@ -208,6 +208,30 @@
         opacity: 1;
         transform: translateY(0);
       }
+
+      @media (max-width: 1100px) {
+        body {
+          grid-template-columns: 1fr;
+        }
+
+        .panel {
+          position: relative;
+        }
+
+        .canvasWrap {
+          min-height: 70vh;
+        }
+      }
+
+      @media (max-width: 700px) {
+        body {
+          padding: 12px;
+        }
+
+        svg {
+          height: 85vh;
+        }
+      }
     </style>
   </head>
 
@@ -326,6 +350,7 @@
       <svg id="chart"></svg>
       <div id="toast" class="toast"></div>
     </main>
+
 
     <script>
       const svg = d3.select("#chart");
