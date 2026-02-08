@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Editable Quadrant Chart (D3)</title>
+    <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+    <style>
+      :root {
+        --bg: #0f1218;
+        --panel: #161b22;
+        --stroke: #2a303b;
+        --text: rgba(255, 255, 255, 0.92);
+        --muted: rgba(255, 255, 255, 0.62);
+        --accent: rgba(255, 255, 255, 0.22);
+        --danger: #ff3b3b;
+      }
+
+      * {
+        box-sizing: border-box;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: linear-gradient(180deg, #0f1218 0%, #0c0f15 100%);
+        color: var(--text);
+        display: grid;
+        grid-template-columns: 360px 1fr;
+        gap: 16px;
+        padding: 16px;
+      }
+
+      .panel {
+        background: linear-gradient(180deg, #1b2029 0%, #151922 100%);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 14px;
+        padding: 14px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      }
+
+      .panel h2 {
+        margin: 0 0 10px 0;
+        font-size: 14px;
+        letter-spacing: 0.2px;
+      }
+
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      label {
+        display: block;
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+
+      input,
+      select,
+      textarea,
+      button {
+        width: 100%;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(0, 0, 0, 0.22);
+        color: var(--text);
+        padding: 10px 10px;
+        outline: none;
+      }
+
+      input::placeholder,
+      textarea::placeholder {
+        color: rgba(255, 255, 255, 0.35);
+      }
+
+      textarea {
+        resize: vertical;
+        min-height: 74px;
+      }
+
+      button {
+        cursor: pointer;
+        background: rgba(255, 255, 255, 0.10);
+        transition: transform 120ms ease, background 120ms ease;
+      }
+
+      button:hover {
+        background: rgba(255, 255, 255, 0.16);
+        transform: translateY(-1px);
+      }
+
+      .btnRow {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      .btnDanger {
+        border-color: rgba(255, 59, 59, 0.45);
+        background: rgba(255, 59, 59, 0.12);
+      }
+
+      .btnDanger:hover {
+        background: rgba(255, 59, 59, 0.18);
+      }
+
+      .hint {
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.35;
+      }
+
+
+      .canvasWrap {
+        position: relative;
+        min-height: calc(100vh + 200px);
+      }
+
+      svg {
+        width: 100%;
+        height: 150vh;
+        display: block;
+        border-radius: 14px;
+        background: linear-gradient(180deg, #141a22 0%, #10151d 100%);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .axisLine {
+        stroke: rgba(255, 255, 255, 0.70);
+        stroke-width: 3;
+      }
+
+      .gridLine {
+        stroke: rgba(255, 255, 255, 0.06);
+        stroke-width: 1;
+      }
+
+      .axisLabel {
+        fill: rgba(255, 255, 255, 0.88);
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+        user-select: none;
+      }
+
+      .cornerLabel {
+        fill: rgba(255, 255, 255, 0.70);
+        font-size: 14px;
+        font-weight: 700;
+        text-transform: uppercase;
+        user-select: none;
+      }
+
+      .editableLabel {
+        cursor: pointer;
+      }
+
+      .editableLabel:hover {
+        fill: rgba(255, 255, 255, 0.98);
+      }
+
+      .itemHit {
+        fill: rgba(255, 255, 255, 0.06);
+        stroke: rgba(255, 255, 255, 0.18);
+        stroke-width: 1;
+        rx: 10;
+        ry: 10;
+      }
+
+      .itemSelected .itemHit {
+        stroke: rgba(255, 255, 255, 0.55);
+        stroke-width: 2;
+      }
+
+      .itemText {
+        fill: rgba(255, 255, 255, 0.92);
+        font-weight: 650;
+        user-select: none;
+        pointer-events: none;
+      }
+
+      .itemImage {
+        pointer-events: none;
+      }
+
+      .toast {
+        position: absolute;
+        left: 18px;
+        bottom: 18px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(0, 0, 0, 0.40);
+        color: rgba(255, 255, 255, 0.9);
+        font-size: 12px;
+        opacity: 0;
+        transform: translateY(6px);
+        transition: opacity 150ms ease, transform 150ms ease;
+        pointer-events: none;
+        max-width: 60ch;
+      }
+
+      .toast.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    </style>
+  </head>
+
+  <body>
+    <aside class="panel">
+      <h2>Axis settings</h2>
+
+      <div class="row">
+        <div>
+          <label for="xMin">X min</label>
+          <input id="xMin" type="number" step="1" value="-10" />
+        </div>
+        <div>
+          <label for="xMax">X max</label>
+          <input id="xMax" type="number" step="1" value="10" />
+        </div>
+      </div>
+
+      <div class="row" style="margin-top: 10px">
+        <div>
+          <label for="yMin">Y min</label>
+          <input id="yMin" type="number" step="1" value="-10" />
+        </div>
+        <div>
+          <label for="yMax">Y max</label>
+          <input id="yMax" type="number" step="1" value="10" />
+        </div>
+      </div>
+
+      <div style="margin-top: 10px">
+        <label for="xLabel">X label (left to right)</label>
+        <input id="xLabel" type="text" value="Worst to Best" />
+      </div>
+
+      <div style="margin-top: 10px">
+        <label for="yLabel">Y label (bottom to top)</label>
+        <input id="yLabel" type="text" value="Low Expectations  →  High Expectations" />
+      </div>
+
+      <div class="btnRow" style="margin-top: 12px">
+        <button id="applyAxes">Apply axes</button>
+        <button id="resetView">Reset view</button>
+      </div>
+
+      <hr style="border: 0; border-top: 1px solid rgba(255,255,255,0.10); margin: 14px 0" />
+
+      <h2>Add item</h2>
+
+      <div style="margin-top: 10px; background: rgba(255,255,255,0.04); padding: 10px; border-radius: 10px">
+        <label for="folderInput">Import image folder (adds image items)</label>
+        <input id="folderInput" type="file" accept="image/*" webkitdirectory directory multiple />
+      </div>
+
+      <p style="text-align: center; margin: 0; margin-top: 10px; opacity: 0.7; font-size: 12px;">or</p>
+
+      <div>
+        <label for="itemType">Type</label>
+        <select id="itemType">
+          <option value="text" selected>Text</option>
+          <option value="image">Image (Upload)</option>
+        </select>
+      </div>
+
+      <div style="margin-top: 10px">
+        <label for="itemValue">Text</label>
+        <input id="itemValue" type="text" placeholder="Example: My Label" />
+      </div>
+
+      <div style="margin-top: 10px">
+        <label for="itemFile">Image file</label>
+        <input id="itemFile" type="file" accept="image/*" />
+      </div>
+
+      <div class="row" style="margin-top: 10px">
+        <div>
+          <label for="itemW">Size W</label>
+          <input id="itemW" type="number" step="1" value="72" />
+        </div>
+        <div>
+          <label for="itemH">Size H</label>
+          <input id="itemH" type="number" step="1" value="48" />
+        </div>
+      </div>
+
+      <div class="row" style="margin-top: 10px">
+        <div>
+          <label for="startX">Start X</label>
+          <input id="startX" type="number" step="1" value="0" />
+        </div>
+        <div>
+          <label for="startY">Start Y</label>
+          <input id="startY" type="number" step="1" value="0" />
+        </div>
+      </div>
+
+      <div class="btnRow" style="margin-top: 12px">
+        <button id="addItem">Add</button>
+        <button id="deleteSelected" class="btnDanger">Delete selected</button>
+      </div>
+
+      <hr style="border: 0; border-top: 1px solid rgba(255,255,255,0.10); margin: 14px 0" />
+
+      <h2>Save / Load</h2>
+      <div>
+        <label for="jsonBox">Items JSON</label>
+        <textarea id="jsonBox" placeholder="Export will appear here. You can also paste JSON and click Import."></textarea>
+      </div>
+
+      <div class="btnRow" style="margin-top: 12px">
+        <button id="exportJson">Export</button>
+        <button id="importJson">Import</button>
+      </div>
+    </aside>
+
+    <main class="canvasWrap">
+      <svg id="chart"></svg>
+      <div id="toast" class="toast"></div>
+    </main>
+
+    <script>
+      const svg = d3.select("#chart");
+
+      const state = {
+        margin: { top: 72, right: 72, bottom: 420, left: 72 },
+        xMin: -10,
+        xMax: 10,
+        yMin: -10,
+        yMax: 10,
+        title: "Click to add title",
+        xLabel: "Click to edit",
+        yLabel: "Click to edit",
+        cornerLabels: {
+          tl: "Click to edit",
+          tr: "Click to edit",
+          bl: "Click to edit",
+          br: "Click to edit",
+        },
+        stagingRows: 1,
+        stagingRowStep: 60,
+        selectedId: null,
+        items: [],
+      };
+      let pendingImageData = "";
+
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        window.clearTimeout(showToast._t);
+        showToast._t = window.setTimeout(() => el.classList.remove("show"), 1300);
+      }
+
+      function promptLabel(promptText, currentValue) {
+        const next = window.prompt(promptText, currentValue ?? "");
+        if (next === null) return null;
+        return next.trim();
+      }
+
+      function editLabel(promptText, currentValue, onSet) {
+        const next = promptLabel(promptText, currentValue);
+        if (next === null) return;
+        onSet(next);
+        render();
+      }
+
+      function setAxisLabel(key, value) {
+        state[key] = value;
+        const input = document.getElementById(key);
+        if (input) input.value = value;
+      }
+
+      function hideAxisLabelInputs() {
+        const xWrap = document.getElementById("xLabel")?.closest("div");
+        const yWrap = document.getElementById("yLabel")?.closest("div");
+        if (xWrap) xWrap.style.display = "none";
+        if (yWrap) yWrap.style.display = "none";
+      }
+
+      // Groups
+      const gRoot = svg.append("g");
+      const gGrid = gRoot.append("g").attr("class", "grid");
+      const gAxes = gRoot.append("g").attr("class", "axes");
+      const gLabels = gRoot.append("g").attr("class", "labels");
+      const gItems = gRoot.append("g").attr("class", "items");
+
+      function updateSelection() {
+        gItems.selectAll("g.item").classed("itemSelected", (d) => d.id === state.selectedId);
+      }
+
+      // Arrow marker
+      svg
+        .append("defs")
+        .append("marker")
+        .attr("id", "arrow")
+        .attr("viewBox", "0 0 10 10")
+        .attr("refX", 8.5)
+        .attr("refY", 5)
+        .attr("markerWidth", 8)
+        .attr("markerHeight", 8)
+        .attr("orient", "auto-start-reverse")
+        .append("path")
+        .attr("d", "M 0 0 L 10 5 L 0 10 z")
+        .attr("fill", "rgba(255,255,255,0.75)");
+
+      function readAxesFromInputs() {
+        const xMin = Number(document.getElementById("xMin").value);
+        const xMax = Number(document.getElementById("xMax").value);
+        const yMin = Number(document.getElementById("yMin").value);
+        const yMax = Number(document.getElementById("yMax").value);
+
+        if (!Number.isFinite(xMin) || !Number.isFinite(xMax) || xMin === xMax) {
+          showToast("Invalid X min/max");
+          return false;
+        }
+        if (!Number.isFinite(yMin) || !Number.isFinite(yMax) || yMin === yMax) {
+          showToast("Invalid Y min/max");
+          return false;
+        }
+
+        state.xMin = Math.min(xMin, xMax);
+        state.xMax = Math.max(xMin, xMax);
+        state.yMin = Math.min(yMin, yMax);
+        state.yMax = Math.max(yMin, yMax);
+        const xInput = document.getElementById("xLabel");
+        const yInput = document.getElementById("yLabel");
+        if (xInput) state.xLabel = xInput.value.trim() || "X";
+        if (yInput) state.yLabel = yInput.value.trim() || "Y";
+        return true;
+      }
+
+      function clamp(v, a, b) {
+        const lo = Math.min(a, b);
+        const hi = Math.max(a, b);
+        return Math.max(lo, Math.min(hi, v));
+      }
+
+      function normalizeImageSrc(value) {
+        const raw = String(value ?? "").trim();
+        if (!raw) return raw;
+        // Already has a scheme (http:, https:, data:, blob:, file:, etc.)
+        if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw)) return raw;
+        // Windows absolute path like C:\Images\foo.png
+        if (/^[a-zA-Z]:[\\/]/.test(raw)) {
+          const fixed = raw.replace(/\\/g, "/");
+          return `file:///${fixed}`;
+        }
+        // Protocol-relative URL
+        if (raw.startsWith("//")) return `https:${raw}`;
+        // Common shorthand URL
+        if (raw.startsWith("www.")) return `https://${raw}`;
+        // Relative paths (./image.png, images/foo.png) stay unchanged
+        return raw;
+      }
+
+      const imageExts = new Set([".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif", ".bmp", ".svg"]);
+
+      function isImageFile(file) {
+        if (!file) return false;
+        if (file.type && file.type.startsWith("image/")) return true;
+        const name = String(file.name ?? "").toLowerCase();
+        for (const ext of imageExts) {
+          if (name.endsWith(ext)) return true;
+        }
+        return false;
+      }
+
+      function readFileAsDataURL(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result ?? ""));
+          reader.onerror = () => reject(new Error("read-failed"));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function getSize() {
+        const node = svg.node();
+        const w = node.clientWidth || 800;
+        const h = node.clientHeight || 600;
+        return { w, h };
+      }
+
+      function getStagingMetrics(innerH) {
+        const stagingOffset = Math.min(24, Math.max(0, state.margin.bottom - 20));
+        const rowStep = Math.max(24, Number(state.stagingRowStep) || 60);
+        const rows = Math.max(1, Number(state.stagingRows) || 1);
+        const stagingHeight = stagingOffset + (rows - 1) * rowStep;
+        return { stagingOffset, stagingHeight, rowStep, rows, innerH };
+      }
+
+      // ---------- Render ----------
+      function render() {
+        const { w, h } = getSize();
+        svg.attr("viewBox", `0 0 ${w} ${h}`);
+
+        const innerW = w - state.margin.left - state.margin.right;
+        const innerH = h - state.margin.top - state.margin.bottom;
+        const { stagingOffset, stagingHeight } = getStagingMetrics(innerH);
+
+        gRoot.attr("transform", `translate(${state.margin.left},${state.margin.top})`);
+
+        const xScale = d3.scaleLinear().domain([state.xMin, state.xMax]).range([0, innerW]);
+        const yScale = d3.scaleLinear().domain([state.yMin, state.yMax]).range([innerH, 0]);
+
+        // Center lines at x=0 and y=0, but clamp to domain edges if 0 is outside
+        const x0 = xScale(clamp(0, state.xMin, state.xMax));
+        const y0 = yScale(clamp(0, state.yMin, state.yMax));
+
+        // Grid (simple 4x4)
+        const xTicks = d3.range(0, 5).map((i) => (innerW * i) / 4);
+        const yTicks = d3.range(0, 5).map((i) => (innerH * i) / 4);
+
+        const gridX = gGrid.selectAll("line.gridX").data(xTicks, (d) => d);
+        gridX
+          .join(
+            (enter) => enter.append("line").attr("class", "gridLine gridX"),
+            (update) => update,
+            (exit) => exit.remove()
+          )
+          .attr("x1", (d) => d)
+          .attr("x2", (d) => d)
+          .attr("y1", 0)
+          .attr("y2", innerH);
+
+        const gridY = gGrid.selectAll("line.gridY").data(yTicks, (d) => d);
+        gridY
+          .join(
+            (enter) => enter.append("line").attr("class", "gridLine gridY"),
+            (update) => update,
+            (exit) => exit.remove()
+          )
+          .attr("y1", (d) => d)
+          .attr("y2", (d) => d)
+          .attr("x1", 0)
+          .attr("x2", innerW);
+
+        // Axes lines with arrows
+        const axesData = [
+          { key: "x", x1: 0, y1: y0, x2: innerW, y2: y0 },
+          { key: "y", x1: x0, y1: innerH, x2: x0, y2: 0 },
+        ];
+
+        const axisLines = gAxes.selectAll("line.axisLine").data(axesData, (d) => d.key);
+        axisLines
+          .join(
+            (enter) =>
+              enter
+                .append("line")
+                .attr("class", "axisLine")
+                .attr("marker-end", "url(#arrow)"),
+            (update) => update,
+            (exit) => exit.remove()
+          )
+          .attr("x1", (d) => d.x1)
+          .attr("y1", (d) => d.y1)
+          .attr("x2", (d) => d.x2)
+          .attr("y2", (d) => d.y2);
+
+        // Labels
+        gLabels.selectAll("*").remove();
+
+        // Title style header
+        gLabels
+          .append("text")
+          .attr("x", innerW / 2)
+          .attr("y", -30)
+          .attr("text-anchor", "middle")
+          .attr("class", "axisLabel editableLabel")
+          .style("font-size", "26px")
+          .text(state.title)
+          .on("click", (event) => {
+            event.stopPropagation();
+            editLabel("Edit chart title", state.title, (value) => {
+              state.title = value;
+            });
+          });
+
+        // X label
+        gLabels
+          .append("text")
+          .attr("x", innerW / 2)
+          .attr("y", innerH + 48)
+          .attr("text-anchor", "middle")
+          .attr("class", "axisLabel editableLabel")
+          .style("font-size", "14px")
+          .text(state.xLabel)
+          .on("click", (event) => {
+            event.stopPropagation();
+            editLabel("Edit X-axis title", state.xLabel, (value) => {
+              setAxisLabel("xLabel", value);
+            });
+          });
+
+        // Y label (rotated)
+        gLabels
+          .append("text")
+          .attr("x", -48)
+          .attr("y", innerH / 2)
+          .attr("text-anchor", "middle")
+          .attr("class", "axisLabel editableLabel")
+          .style("font-size", "14px")
+          .attr("transform", `rotate(-90, ${-48}, ${innerH / 2})`)
+          .text(state.yLabel)
+          .on("click", (event) => {
+            event.stopPropagation();
+            editLabel("Edit Y-axis title", state.yLabel, (value) => {
+              setAxisLabel("yLabel", value);
+            });
+          });
+
+        // Corner helpers (optional vibe like the meme)
+        gLabels
+          .append("text")
+          .attr("x", 6)
+          .attr("y", 18)
+          .attr("class", "cornerLabel editableLabel")
+          .text(state.cornerLabels.tl)
+          .on("click", (event) => {
+            event.stopPropagation();
+            editLabel("Edit top-left label", state.cornerLabels.tl, (value) => {
+              state.cornerLabels.tl = value;
+            });
+          });
+
+        gLabels
+          .append("text")
+          .attr("x", innerW - 6)
+          .attr("y", 18)
+          .attr("text-anchor", "end")
+          .attr("class", "cornerLabel editableLabel")
+          .text(state.cornerLabels.tr)
+          .on("click", (event) => {
+            event.stopPropagation();
+            editLabel("Edit top-right label", state.cornerLabels.tr, (value) => {
+              state.cornerLabels.tr = value;
+            });
+          });
+
+        gLabels
+          .append("text")
+          .attr("x", 6)
+          .attr("y", innerH - 10)
+          .attr("class", "cornerLabel editableLabel")
+          .text(state.cornerLabels.bl)
+          .on("click", (event) => {
+            event.stopPropagation();
+            editLabel("Edit bottom-left label", state.cornerLabels.bl, (value) => {
+              state.cornerLabels.bl = value;
+            });
+          });
+
+        gLabels
+          .append("text")
+          .attr("x", innerW - 6)
+          .attr("y", innerH - 10)
+          .attr("text-anchor", "end")
+          .attr("class", "cornerLabel editableLabel")
+          .text(state.cornerLabels.br)
+          .on("click", (event) => {
+            event.stopPropagation();
+            editLabel("Edit bottom-right label", state.cornerLabels.br, (value) => {
+              state.cornerLabels.br = value;
+            });
+          });
+
+        // Items
+        function applyDrag(node, d, px, py) {
+          d.x = xScale.invert(px);
+          d.y = yScale.invert(py);
+          d3.select(node).attr("transform", `translate(${xScale(d.x)},${yScale(d.y)})`);
+        }
+
+        const drag = d3
+          .drag()
+          // Keep drag math in pixel space to avoid jumps when domain values are used.
+          .subject((event, d) => ({ x: xScale(d.x), y: yScale(d.y) }))
+          .on("start", (event, d) => {
+            state.selectedId = d.id;
+            updateSelection();
+          })
+          .on("drag", function (event, d) {
+            const px = clamp(event.x, 0, innerW);
+            const py = clamp(event.y, 0, innerH + stagingHeight);
+
+            d._dragPx = { x: px, y: py };
+            if (d._dragRaf) return;
+            const node = this;
+            d._dragRaf = requestAnimationFrame(() => {
+              d._dragRaf = null;
+              if (!d._dragPx) return;
+              applyDrag(node, d, d._dragPx.x, d._dragPx.y);
+            });
+          })
+          .on("end", function (event, d) {
+            if (d._dragRaf) {
+              cancelAnimationFrame(d._dragRaf);
+              d._dragRaf = null;
+            }
+            if (d._dragPx) {
+              applyDrag(this, d, d._dragPx.x, d._dragPx.y);
+              d._dragPx = null;
+            }
+            render();
+          });
+
+        const itemSel = gItems.selectAll("g.item").data(state.items, (d) => d.id);
+
+        const itemEnter = itemSel
+          .enter()
+          .append("g")
+          .attr("class", "item")
+          .on("pointerdown", (event, d) => {
+            state.selectedId = d.id;
+            updateSelection();
+            event.stopPropagation();
+          });
+
+        itemEnter.append("rect").attr("class", "itemHit");
+
+        // Text node (always exists, hidden if image)
+        itemEnter.append("text").attr("class", "itemText").attr("text-anchor", "middle");
+
+        // Image node (always exists, hidden if text)
+        itemEnter.append("image").attr("class", "itemImage");
+
+        // Click background to unselect
+        svg.on("pointerdown", () => {
+          state.selectedId = null;
+          updateSelection();
+        });
+
+        const merged = itemEnter.merge(itemSel).call(drag);
+
+        merged
+          .classed("itemSelected", (d) => d.id === state.selectedId)
+          .attr("transform", (d) => `translate(${xScale(d.x)},${yScale(d.y)})`);
+
+        merged.select("rect.itemHit").attr("x", (d) => -d.w / 2).attr("y", (d) => -d.h / 2).attr("width", (d) => d.w).attr("height", (d) => d.h);
+
+        merged
+          .select("text.itemText")
+          .style("display", (d) => (d.type === "text" ? "block" : "none"))
+          .attr("text-anchor", "middle")
+          .attr("dominant-baseline", "middle")
+          .attr("y", 0)
+          .text((d) => d.value)
+          .each(function (d) {
+            if (d.type !== "text") return;
+            const padding = 8;
+            const maxW = Math.max(4, d.w - padding * 2);
+            const maxH = Math.max(4, d.h - padding * 2);
+            const minSize = 6;
+            const baseSize = Math.max(minSize, Math.min(16, maxH * 0.6));
+            const node = d3.select(this);
+
+            node.style("font-size", `${baseSize}px`).attr("textLength", null).attr("lengthAdjust", null);
+            const length = this.getComputedTextLength ? this.getComputedTextLength() : 0;
+            let size = baseSize;
+            if (length > 0 && length > maxW) {
+              size = baseSize * (maxW / length);
+            }
+            size = Math.max(minSize, Math.min(size, maxH));
+            node.style("font-size", `${size}px`);
+
+            if (this.getComputedTextLength && this.getComputedTextLength() > maxW) {
+              node.attr("textLength", maxW).attr("lengthAdjust", "spacingAndGlyphs");
+            }
+          });
+
+        merged
+          .select("image.itemImage")
+          .style("display", (d) => (d.type === "image" ? "block" : "none"))
+          .attr("href", (d) => d.value)
+          .attr("xlink:href", (d) => d.value)
+          .attr("x", (d) => -d.w / 2 + 6)
+          .attr("y", (d) => -d.h / 2 + 6)
+          .attr("width", (d) => Math.max(1, d.w - 12))
+          .attr("height", (d) => Math.max(1, d.h - 12))
+          .attr("preserveAspectRatio", "xMidYMid meet");
+
+        itemSel.exit().remove();
+      }
+
+      // ---------- UI actions ----------
+      function addItemFromUI() {
+        const type = document.getElementById("itemType").value;
+        const rawValue = document.getElementById("itemValue").value.trim();
+        const value = type === "image" ? pendingImageData : rawValue;
+
+        const w = Number(document.getElementById("itemW").value);
+        const h = Number(document.getElementById("itemH").value);
+        const x = Number(document.getElementById("startX").value);
+        const y = Number(document.getElementById("startY").value);
+
+        if (!value) {
+          showToast(type === "image" ? "Choose an image file first" : "Provide text");
+          return;
+        }
+        if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 10 || h <= 10) {
+          showToast("Invalid size");
+          return;
+        }
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+          showToast("Invalid start X/Y");
+          return;
+        }
+
+        const { w: chartW, h: chartH } = getSize();
+        const innerW = chartW - state.margin.left - state.margin.right;
+        const innerH = chartH - state.margin.top - state.margin.bottom;
+        const xScale = d3.scaleLinear().domain([state.xMin, state.xMax]).range([0, innerW]);
+        const yScale = d3.scaleLinear().domain([state.yMin, state.yMax]).range([innerH, 0]);
+        const { stagingOffset, rowStep } = getStagingMetrics(innerH);
+        const spawnPxX = xScale(clamp(x, state.xMin, state.xMax));
+        const spawnPxY = innerH + stagingOffset + rowStep;
+        const spawnX = xScale.invert(spawnPxX);
+        const spawnY = yScale.invert(spawnPxY);
+
+        const item = {
+          id: crypto.randomUUID(),
+          type,
+          value,
+          w,
+          h,
+          x: spawnX,
+          y: spawnY,
+        };
+
+        state.items.push(item);
+        state.selectedId = item.id;
+        render();
+        if (type === "image") {
+          pendingImageData = "";
+          const fileInput = document.getElementById("itemFile");
+          if (fileInput) fileInput.value = "";
+        } else {
+          document.getElementById("itemValue").value = "";
+        }
+        showToast("Item added");
+      }
+
+      async function importImageFolder(files) {
+        const list = Array.from(files ?? []).filter(isImageFile);
+        if (!list.length) {
+          showToast("No image files found");
+          return;
+        }
+
+        const w = Number(document.getElementById("itemW").value) || 72;
+        const h = Number(document.getElementById("itemH").value) || 48;
+        const { w: chartW, h: chartH } = getSize();
+        const innerW = chartW - state.margin.left - state.margin.right;
+        const innerH = chartH - state.margin.top - state.margin.bottom;
+        const xScale = d3.scaleLinear().domain([state.xMin, state.xMax]).range([0, innerW]);
+        const yScale = d3.scaleLinear().domain([state.yMin, state.yMax]).range([innerH, 0]);
+
+        const cellW = Math.max(32, w + 12);
+        const perRow = Math.max(1, Math.floor(innerW / cellW));
+        const rows = Math.max(1, Math.ceil(list.length / perRow));
+        const rowStep = Math.max(32, h + 12);
+        state.stagingRows = Math.max(state.stagingRows, rows);
+        state.stagingRowStep = Math.max(state.stagingRowStep, rowStep);
+        const requiredBottom = Math.ceil((rows - 1) * rowStep + 24 + h / 2 + 32);
+        state.margin.bottom = Math.max(state.margin.bottom, requiredBottom);
+
+        const { stagingOffset } = getStagingMetrics(innerH);
+        let imported = 0;
+
+        for (let i = 0; i < list.length; i += 1) {
+          const file = list[i];
+          try {
+            const dataUrl = await readFileAsDataURL(file);
+            const col = i % perRow;
+            const row = Math.floor(i / perRow);
+            const px = (col + 0.5) * (innerW / perRow);
+            const py = innerH + stagingOffset + (row + 1) * rowStep;
+            state.items.push({
+              id: crypto.randomUUID(),
+              type: "image",
+              value: dataUrl,
+              w,
+              h,
+              x: xScale.invert(px),
+              y: yScale.invert(py),
+            });
+            imported += 1;
+          } catch (err) {
+            // Skip unreadable files
+          }
+        }
+
+        render();
+        showToast(`Imported ${imported} image${imported === 1 ? "" : "s"}`);
+      }
+
+      function deleteSelected() {
+        if (!state.selectedId) {
+          showToast("No item selected");
+          return;
+        }
+        const before = state.items.length;
+        state.items = state.items.filter((it) => it.id !== state.selectedId);
+        state.selectedId = null;
+        if (state.items.length !== before) showToast("Deleted");
+        render();
+      }
+
+      async function exportJson() {
+        const payload = {
+          axes: {
+            xMin: state.xMin,
+            xMax: state.xMax,
+            yMin: state.yMin,
+            yMax: state.yMax,
+            title: state.title,
+            cornerLabels: state.cornerLabels,
+            xLabel: state.xLabel,
+            yLabel: state.yLabel,
+          },
+          items: state.items,
+        };
+        const text = JSON.stringify(payload, null, 2);
+        const box = document.getElementById("jsonBox");
+        if (box) box.value = text;
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            showToast("Exported to clipboard");
+            return;
+          }
+        } catch (err) {
+          // fallback below
+        }
+        if (box) {
+          box.focus();
+          box.select();
+          try {
+            document.execCommand("copy");
+            showToast("Exported to clipboard");
+            return;
+          } catch (err) {
+            // ignore
+          }
+        }
+        showToast("Exported (copy manually)");
+      }
+
+      function importJson() {
+        const raw = document.getElementById("jsonBox").value.trim();
+        if (!raw) {
+          showToast("Paste JSON first");
+          return;
+        }
+        try {
+          const parsed = JSON.parse(raw);
+
+          if (parsed.axes) {
+            const a = parsed.axes;
+            state.xMin = Number(a.xMin);
+            state.xMax = Number(a.xMax);
+            state.yMin = Number(a.yMin);
+            state.yMax = Number(a.yMax);
+            state.title = String(a.title ?? state.title);
+            state.xLabel = String(a.xLabel ?? state.xLabel);
+            state.yLabel = String(a.yLabel ?? state.yLabel);
+            if (a.cornerLabels) {
+              state.cornerLabels = {
+                tl: String(a.cornerLabels.tl ?? state.cornerLabels.tl),
+                tr: String(a.cornerLabels.tr ?? state.cornerLabels.tr),
+                bl: String(a.cornerLabels.bl ?? state.cornerLabels.bl),
+                br: String(a.cornerLabels.br ?? state.cornerLabels.br),
+              };
+            }
+
+            // reflect in inputs
+            document.getElementById("xMin").value = state.xMin;
+            document.getElementById("xMax").value = state.xMax;
+            document.getElementById("yMin").value = state.yMin;
+            document.getElementById("yMax").value = state.yMax;
+            document.getElementById("xLabel").value = state.xLabel;
+            document.getElementById("yLabel").value = state.yLabel;
+          }
+
+          if (!Array.isArray(parsed.items)) throw new Error("items must be an array");
+
+          // Basic validation
+          state.items = parsed.items.map((it) => ({
+            id: String(it.id ?? crypto.randomUUID()),
+            type: it.type === "image" ? "image" : "text",
+            value: it.type === "image" ? normalizeImageSrc(it.value ?? "") : String(it.value ?? ""),
+            w: Number(it.w ?? 72),
+            h: Number(it.h ?? 48),
+            x: Number(it.x ?? 0),
+            y: Number(it.y ?? 0),
+          }));
+
+          state.selectedId = null;
+          render();
+          showToast("Imported");
+        } catch (e) {
+          showToast("Invalid JSON");
+        }
+      }
+
+      function resetView() {
+        state.xMin = -10;
+        state.xMax = 10;
+        state.yMin = -10;
+        state.yMax = 10;
+        state.title = "Click to add title";
+        state.cornerLabels = {
+          tl: "Click to edit",
+          tr: "Click to edit",
+          bl: "Click to edit",
+          br: "Click to edit",
+        };
+        state.stagingRows = 1;
+        state.stagingRowStep = 60;
+        state.xLabel = "Click to edit";
+        state.yLabel = "Click to edit";
+        state.margin = { ...state.margin, bottom: 420 };
+        pendingImageData = "";
+
+        document.getElementById("xMin").value = state.xMin;
+        document.getElementById("xMax").value = state.xMax;
+        document.getElementById("yMin").value = state.yMin;
+        document.getElementById("yMax").value = state.yMax;
+        document.getElementById("xLabel").value = state.xLabel;
+        document.getElementById("yLabel").value = state.yLabel;
+        const itemType = document.getElementById("itemType");
+        if (itemType) itemType.value = "text";
+        const itemValue = document.getElementById("itemValue");
+        if (itemValue) itemValue.value = "";
+        const itemFile = document.getElementById("itemFile");
+        if (itemFile) itemFile.value = "";
+        const folderInput = document.getElementById("folderInput");
+        if (folderInput) folderInput.value = "";
+        updateAddItemInputs();
+
+        render();
+        showToast("Reset");
+      }
+
+      function updateAddItemInputs() {
+        const type = document.getElementById("itemType").value;
+        const textWrap = document.getElementById("itemValue").closest("div");
+        const fileWrap = document.getElementById("itemFile").closest("div");
+
+        if (type === "image") {
+          if (textWrap) textWrap.style.display = "none";
+          if (fileWrap) fileWrap.style.display = "block";
+        } else {
+          if (textWrap) textWrap.style.display = "block";
+          if (fileWrap) fileWrap.style.display = "none";
+        }
+      }
+
+      // Wire buttons
+      document.getElementById("applyAxes").addEventListener("click", () => {
+        if (readAxesFromInputs()) {
+          // Clamp existing items into new domain
+          for (const it of state.items) {
+            it.x = clamp(it.x, state.xMin, state.xMax);
+            it.y = clamp(it.y, state.yMin, state.yMax);
+          }
+          render();
+          showToast("Axes updated");
+        }
+      });
+
+      document.getElementById("resetView").addEventListener("click", resetView);
+      document.getElementById("addItem").addEventListener("click", addItemFromUI);
+      document.getElementById("deleteSelected").addEventListener("click", deleteSelected);
+      document.getElementById("exportJson").addEventListener("click", exportJson);
+      document.getElementById("importJson").addEventListener("click", importJson);
+      document.getElementById("itemType").addEventListener("change", () => {
+        pendingImageData = "";
+        const fileInput = document.getElementById("itemFile");
+        if (fileInput) fileInput.value = "";
+        updateAddItemInputs();
+      });
+      document.getElementById("itemFile").addEventListener("change", (event) => {
+        const file = event.target.files?.[0];
+        if (!file) {
+          pendingImageData = "";
+          return;
+        }
+        if (!file.type.startsWith("image/")) {
+          pendingImageData = "";
+          event.target.value = "";
+          showToast("Please choose an image file");
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          pendingImageData = String(reader.result ?? "");
+          showToast("Image loaded");
+        };
+        reader.onerror = () => {
+          pendingImageData = "";
+          event.target.value = "";
+          showToast("Could not read image");
+        };
+        reader.readAsDataURL(file);
+      });
+      document.getElementById("folderInput").addEventListener("change", async (event) => {
+        const files = event.target.files;
+        if (!files || files.length === 0) {
+          showToast("No files selected");
+          return;
+        }
+        showToast("Importing images...");
+        await importImageFolder(files);
+        event.target.value = "";
+      });
+
+      // Re-render on resize
+      window.addEventListener("resize", () => render());
+
+      // Init inputs from state
+      document.getElementById("xMin").value = state.xMin;
+      document.getElementById("xMax").value = state.xMax;
+      document.getElementById("yMin").value = state.yMin;
+      document.getElementById("yMax").value = state.yMax;
+      document.getElementById("xLabel").value = state.xLabel;
+      document.getElementById("yLabel").value = state.yLabel;
+
+      hideAxisLabelInputs();
+      updateAddItemInputs();
+      render();
+    </script>
+  </body>
+</html>
